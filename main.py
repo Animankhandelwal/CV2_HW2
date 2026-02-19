@@ -6,17 +6,7 @@ import matplotlib.pyplot as plt
 
 from skimage.feature import corner_harris, peak_local_max
 
-
-# ============================================================
-# Step 1: Harris (USING YOUR PROVIDED CODE)
-# ============================================================
 def get_harris_corners(im, edge_discard=20):
-    """
-    im: grayscale float image in [0,1], shape (H,W)
-    returns:
-      h: Harris response map, shape (H,W)
-      coords: 2 x N array (ys, xs)
-    """
     assert edge_discard >= 20
 
     h = corner_harris(im, method='eps', sigma=1)
@@ -33,11 +23,7 @@ def get_harris_corners(im, edge_discard=20):
 
 
 def dist_SSD(x, c):
-    """
-    Squared Euclidean distances between row-vectors in x and c.
-    x: (N,D), c: (M,D)
-    returns: (N,M) squared distances
-    """
+
     ndata, dimx = x.shape
     ncenters, dimc = c.shape
     assert dimx == dimc, 'Data dimension does not match dimension of centers'
@@ -46,10 +32,6 @@ def dist_SSD(x, c):
            np.ones((ndata, 1)) * np.sum((c**2).T, axis=0) - \
            2 * np.inner(x, c)
 
-
-# ============================================================
-# Utilities
-# ============================================================
 def ensure_dir(p: str):
     os.makedirs(p, exist_ok=True)
 
@@ -91,16 +73,8 @@ def save_bgr(path, img_bgr):
     cv2.imwrite(path, img_bgr)
 
 
-# ============================================================
-# Step 2: Simple NMS (local maximum in a window) + TopK
-# ============================================================
 def nms_window(points_xy_score: np.ndarray, R: np.ndarray, window_size: int = 15, max_points: int = 250):
-    """
-    points_xy_score: Nx3 [x, y, score] candidates
-    R: Harris response map (H,W)
-    window_size: odd integer; if even, we make it odd
-    max_points: keep strongest after NMS
-    """
+
     if points_xy_score.shape[0] == 0:
         return points_xy_score
 
@@ -129,9 +103,6 @@ def nms_window(points_xy_score: np.ndarray, R: np.ndarray, window_size: int = 15
     return keep
 
 
-# ============================================================
-# Step 3: Descriptor (40x40 -> blur -> 8x8 -> normalize)
-# ============================================================
 def extract_patch(gray: np.ndarray, x: int, y: int, patch_size: int = 40):
     """
     Extract patch_size x patch_size around (x,y) using reflection padding.
@@ -145,13 +116,7 @@ def extract_patch(gray: np.ndarray, x: int, y: int, patch_size: int = 40):
 
 
 def mops_descriptor(gray: np.ndarray, x: int, y: int, patch_size: int = 40, desc_size: int = 8):
-    """
-    Axis-aligned descriptor:
-      - take 40x40 patch
-      - Gaussian blur (anti-alias)
-      - downsample to 8x8
-      - bias/gain normalize to zero-mean, unit-std
-    """
+
     patch = extract_patch(gray, x, y, patch_size=patch_size)
     patch_blur = cv2.GaussianBlur(patch, (0, 0), sigmaX=1.0)
     small = cv2.resize(patch_blur, (desc_size, desc_size), interpolation=cv2.INTER_AREA)
@@ -165,14 +130,7 @@ def mops_descriptor(gray: np.ndarray, x: int, y: int, patch_size: int = 40, desc
 
 
 def compute_descriptors(gray: np.ndarray, points_xy_score: np.ndarray, patch_size=40, desc_size=8):
-    """
-    points_xy_score: Nx3 [x,y,score]
-    returns:
-      kps: Nx2 int (x,y)
-      scores: N float
-      descs: NxD float32
-      smalls: Nx8x8 float32 (for visualization)
-    """
+    
     if points_xy_score.shape[0] == 0:
         return np.zeros((0, 2), np.int32), np.zeros((0,), np.float32), np.zeros((0, desc_size * desc_size), np.float32), np.zeros((0, desc_size, desc_size), np.float32)
 
@@ -192,20 +150,9 @@ def compute_descriptors(gray: np.ndarray, points_xy_score: np.ndarray, patch_siz
         return np.zeros((0, 2), np.int32), np.zeros((0,), np.float32), np.zeros((0, desc_size * desc_size), np.float32), np.zeros((0, desc_size, desc_size), np.float32)
 
     return kps, scores, np.stack(descs, axis=0), np.stack(smalls, axis=0)
-
-
-# ============================================================
-# Step 4: Matching using NNDR (ratio test) with SSD distance
-# ============================================================
+    
 def nndr_matches_ssd(desc1: np.ndarray, desc2: np.ndarray, ratio_thresh: float = 0.5):
-    """
-    For each desc in image1:
-      find 1NN and 2NN in image2 using SSD
-      ratio = d1/d2
-      accept if ratio < ratio_thresh
-    returns:
-      ratios (N,), nn1_idx (N,), nn2_idx (N,), d1 (N,), d2 (N,), accepted (N,)
-    """
+
     N = desc1.shape[0]
     if N == 0 or desc2.shape[0] < 2:
         return np.ones((N,), np.float32), -np.ones((N,), np.int32), -np.ones((N,), np.int32), np.zeros((N,), np.float32), np.zeros((N,), np.float32), np.zeros((N,), dtype=bool)
@@ -222,10 +169,6 @@ def nndr_matches_ssd(desc1: np.ndarray, desc2: np.ndarray, ratio_thresh: float =
     accepted = ratios < ratio_thresh
     return ratios.astype(np.float32), nn1.astype(np.int32), nn2.astype(np.int32), d1.astype(np.float32), d2.astype(np.float32), accepted
 
-
-# ============================================================
-# Visualizations
-# ============================================================
 def draw_points(img_bgr, pts_xy, color=(0, 0, 255), radius=2):
     out = img_bgr.copy()
     for (x, y) in pts_xy:
@@ -246,10 +189,7 @@ def plot_nndr_hist(out_path, ratios, thresh):
 
 
 def save_top5_triplets(out_path, smalls1, smalls2, nn1, nn2, ratios, accepted, topk=5):
-    """
-    Create a figure showing top matches by smallest ratio:
-    each row = [img1 patch, img2 1NN patch, img2 2NN patch]
-    """
+
     idx = np.where(accepted)[0]
     if idx.size == 0:
         # make a simple placeholder
@@ -295,11 +235,7 @@ def save_top5_triplets(out_path, smalls1, smalls2, nn1, nn2, ratios, accepted, t
 
 
 def draw_matches_lines(img1_bgr, img2_bgr, kps1, kps2, nn1, accepted, max_draw=300):
-    """
-    Option 2:
-      - green lines between matched points (accepted)
-      - red dots for unmatched points
-    """
+
     canvas = side_by_side(img1_bgr, img2_bgr)
     h1, w1 = img1_bgr.shape[:2]
 
@@ -336,11 +272,7 @@ def draw_matches_lines(img1_bgr, img2_bgr, kps1, kps2, nn1, accepted, max_draw=3
 
 
 def draw_matches_colorcoded(img1_bgr, img2_bgr, kps1, kps2, nn1, accepted, max_draw=200):
-    """
-    Option 1:
-      - color-coded matched points across both images
-      - show match index number near each point
-    """
+
     rng = np.random.default_rng(0)
 
     canvas = side_by_side(img1_bgr, img2_bgr)
@@ -371,9 +303,7 @@ def draw_matches_colorcoded(img1_bgr, img2_bgr, kps1, kps2, nn1, accepted, max_d
 
 
 def write_html_gallery(out_dir, entries):
-    """
-    entries: list of (filename, caption)
-    """
+
     html = [
         "<!DOCTYPE html>",
         "<html><head><meta charset='utf-8'><title>Feature Matching Results</title>",
@@ -392,9 +322,6 @@ def write_html_gallery(out_dir, entries):
         f.write("\n".join(html))
 
 
-# ============================================================
-# Main pipeline
-# ============================================================
 def run_pipeline(img1_path, img2_path, out_dir,
                  nms_window_size=15, topk=250,
                  ratio_thresh=0.5,
@@ -416,7 +343,7 @@ def run_pipeline(img1_path, img2_path, out_dir,
     h1, coords1 = get_harris_corners(gray1, edge_discard=edge_discard)
     h2, coords2 = get_harris_corners(gray2, edge_discard=edge_discard)
 
-    # Convert coords (ys,xs) to Nx3 [x,y,score]
+
     ys1, xs1 = coords1[0, :], coords1[1, :]
     ys2, xs2 = coords2[0, :], coords2[1, :]
 
@@ -426,12 +353,11 @@ def run_pipeline(img1_path, img2_path, out_dir,
     pts1 = np.stack([xs1, ys1, scores1], axis=1).astype(np.float32)
     pts2 = np.stack([xs2, ys2, scores2], axis=1).astype(np.float32)
 
-    # Visualize Harris points
     img1_harris = draw_points(img1, pts1[:, :2], color=(0, 0, 255), radius=1)
     img2_harris = draw_points(img2, pts2[:, :2], color=(0, 0, 255), radius=1)
     save_bgr(os.path.join(out_dir, "02_harris_corners_pair.png"), side_by_side(img1_harris, img2_harris))
 
-    # --- Step 2: NMS (simple window) + keep topK
+
     pts1_nms = nms_window(pts1, h1.astype(np.float32), window_size=nms_window_size, max_points=topk)
     pts2_nms = nms_window(pts2, h2.astype(np.float32), window_size=nms_window_size, max_points=topk)
 
@@ -439,7 +365,7 @@ def run_pipeline(img1_path, img2_path, out_dir,
     img2_nms = draw_points(img2, pts2_nms[:, :2], color=(0, 0, 255), radius=2)
     save_bgr(os.path.join(out_dir, "03_nms_topk_pair.png"), side_by_side(img1_nms, img2_nms))
 
-    # --- Step 3: Descriptors
+
     kps1, sc1, desc1, smalls1 = compute_descriptors(gray1, pts1_nms, patch_size=patch_size, desc_size=desc_size)
     kps2, sc2, desc2, smalls2 = compute_descriptors(gray2, pts2_nms, patch_size=patch_size, desc_size=desc_size)
 
@@ -447,32 +373,30 @@ def run_pipeline(img1_path, img2_path, out_dir,
         print("Not enough descriptors to match. Try lowering edge_discard or increasing topk.")
         return
 
-    # --- Step 4: Matching with NNDR (SSD)
+
     ratios, nn1, nn2, d1, d2, accepted = nndr_matches_ssd(desc1, desc2, ratio_thresh=ratio_thresh)
 
-    # Histogram
+
     plot_nndr_hist(os.path.join(out_dir, "04_nndr_hist.png"), ratios, ratio_thresh)
 
-    # Top-5 match triplets
+
     save_top5_triplets(os.path.join(out_dir, "05_top5_triplets.png"),
                        smalls1, smalls2, nn1, nn2, ratios, accepted, topk=5)
 
-    # Match viz (Option 2: lines + unmatched)
     matches_lines = draw_matches_lines(img1, img2, kps1, kps2, nn1, accepted, max_draw=300)
     save_bgr(os.path.join(out_dir, "06_matches_lines.png"), matches_lines)
 
-    # Match viz (Option 1: color-coded + indices)
     matches_color = draw_matches_colorcoded(img1, img2, kps1, kps2, nn1, accepted, max_draw=200)
     save_bgr(os.path.join(out_dir, "07_matches_colorcoded.png"), matches_color)
 
-    # Simple stats print
+
     matched = int(np.sum(accepted))
     total = int(kps1.shape[0])
     print(f"[Done] Img1 features: {total} | Matched (accepted): {matched} | Unmatched: {total - matched}")
     print(f"NMS window size: {nms_window_size}, TopK: {topk}, NNDR threshold: {ratio_thresh}")
     print("Similarity metric: SSD (squared Euclidean distance on normalized 8x8 descriptors)")
 
-    # HTML gallery
+
     entries = [
         ("01_original_pair.png", "Original Images (side-by-side)"),
         ("02_harris_corners_pair.png", f"Harris Corners (raw peaks)"),
@@ -517,10 +441,8 @@ if __name__ == "__main__":
         edge_discard=args.edge_discard
     )
 
-    # ============================================================
-    # References (include in your README/Report)
+    # References 
     # 1) Brown, M., Szeliski, R., Winder, S. "Multi-Image Matching using Multi-Scale Oriented Patches (MOPS)"
     # 2) Harris, C. & Stephens, M. "A Combined Corner and Edge Detector", 1988
     # 3) Lowe, D. "Distinctive Image Features from Scale-Invariant Keypoints" (ratio test idea)
     # 4) scikit-image docs: corner_harris, peak_local_max
-    # ============================================================
