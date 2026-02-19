@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Feature Matching Results</title>
+<style>body{font-family:Arial;margin:20px} .item{margin-bottom:30px} img{max-width:100%;border:1px solid #ccc}</style>
+</head><body>
+<h1>Automatic Feature Matching Pipeline</h1>
+<div class='item'>
+<h3>Original Images (side-by-side)</h3>
+<img src='01_original_pair.png' />
+</div>
+<div class='item'>
+<h3>Harris Corners (raw peaks)</h3>
+<img src='02_harris_corners_pair.png' />
+</div>
+<div class='item'>
+<h3>After NMS + TopK (window=15, K=250)</h3>
+<img src='03_nms_topk_pair.png' />
+</div>
+<div class='item'>
+<h3>NNDR Histogram (SSD) with threshold = 0.5</h3>
+<img src='04_nndr_hist.png' />
+</div>
+<div class='item'>
+<h3>Top-5 Best Matches by NNDR (Img1 patch, Img2 1NN, Img2 2NN)</h3>
+<img src='05_top5_triplets.png' />
+</div>
+<div class='item'>
+<h3>Matches Visualization (Option 2: lines + unmatched red dots)</h3>
+<img src='06_matches_lines.png' />
+</div>
+<div class='item'>
+<h3>Matches Visualization (Option 1: color-coded matches + indices)</h3>
+<img src='07_matches_colorcoded.png' />
+</div>
+</body></html>
